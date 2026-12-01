@@ -1,20 +1,26 @@
 module Main where
 
+import Data.Either (isRight)
 import Domain
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Model
+import Operations
 import SampleData
 import System.IO (hSetEncoding, stderr, stdout)
 
 main :: IO ()
 main = do
   configureEncoding
-  putStrLn "Testes da Fase 1 - Sistema de Gestão de Biblioteca e Empréstimos"
+  putStrLn "Testes das Fases 1 e 2 - Sistema de Gestão de Biblioteca e Empréstimos"
   testLookupFunctions
   testAvailability
   testLoanStatusAndFines
   testBorrowEligibility
   testReferenceValidation
+  testCheckBorrow
+  testBorrowBook
+  testReturnBook
+  testValidateLoans
   putStrLn "Todos os testes passaram."
 
 configureEncoding :: IO ()
@@ -78,6 +84,54 @@ testReferenceValidation = do
   assertEqual "deteção de 2 referências inválidas"
     2
     (length (validateLoanReferences sampleBooks sampleUsers sampleInvalidLoans))
+
+testCheckBorrow :: IO ()
+testCheckBorrow = do
+  let check uid bid = fmap (\(u, b) -> (userId u, bookId b)) (checkBorrow referenceDay uid bid sampleBooks sampleUsers sampleLoans)
+  assertEqual "checkBorrow válido devolve utente e livro" (Right (1, 101)) (check 1 101)
+  assertEqual "checkBorrow utente inexistente" (Left (UserNotFound 99)) (check 99 101)
+  assertEqual "checkBorrow livro inexistente" (Left (BookNotFound 999)) (check 1 999)
+  assertEqual "checkBorrow livro esgotado" (Left (NoCopiesAvailable 102)) (check 1 102)
+  assertEqual "checkBorrow utente com atraso" (Left (UserHasOverdueLoans 3)) (check 3 101)
+  assertEqual "checkBorrow coerente com canUserBorrow"
+    True
+    (and [ isRight (checkBorrow referenceDay (userId u) (bookId b) sampleBooks sampleUsers sampleLoans)
+             == canUserBorrow referenceDay u b sampleLoans
+         | u <- sampleUsers, b <- sampleBooks ])
+
+testBorrowBook :: IO ()
+testBorrowBook = do
+  assertEqual "borrowBook cria empréstimo com prazo do perfil"
+    (Right (Loan 6 101 1 30 45 Nothing))
+    (fmap last (borrowBook referenceDay 1 101 sampleBooks sampleUsers sampleLoans))
+  assertEqual "borrowBook mantém os empréstimos existentes"
+    (Right (length sampleLoans + 1))
+    (fmap length (borrowBook referenceDay 1 101 sampleBooks sampleUsers sampleLoans))
+  assertEqual "borrowBook propaga erro"
+    (Left (NoCopiesAvailable 102))
+    (borrowBook referenceDay 1 102 sampleBooks sampleUsers sampleLoans)
+  assertEqual "nextLoanId com lista vazia" 1 (nextLoanId [])
+  assertEqual "nextLoanId com dados de exemplo" 6 (nextLoanId sampleLoans)
+
+testReturnBook :: IO ()
+testReturnBook = do
+  assertEqual "returnBook regista o dia de devolução"
+    (Right [Nothing, Just 30, Just 18, Just 19, Nothing])
+    (fmap (map loanReturnDay) (returnBook referenceDay 2 sampleLoans))
+  assertEqual "returnBook empréstimo inexistente" (Left (LoanNotFound 42)) (returnBook referenceDay 42 sampleLoans)
+  assertEqual "returnBook empréstimo já devolvido" (Left (LoanAlreadyReturned 3)) (returnBook referenceDay 3 sampleLoans)
+  assertEqual "returnBook antes do início" (Left (InvalidReturnDay 1 10)) (returnBook 10 1 sampleLoans)
+  assertEqual "returnBook no próprio dia de início é válido"
+    True
+    (isRight (returnBook 20 1 sampleLoans))
+
+testValidateLoans :: IO ()
+testValidateLoans = do
+  assertEqual "validateAllLoans com dados válidos" (Right sampleLoans) (validateAllLoans sampleBooks sampleUsers sampleLoans)
+  assertEqual "validateAllLoans devolve todos os erros"
+    (Left [BookNotFound 999, UserNotFound 888])
+    (validateAllLoans sampleBooks sampleUsers sampleInvalidLoans)
+
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
