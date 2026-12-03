@@ -4,6 +4,9 @@ module SampleData
   , sampleUsers
   , sampleLoans
   , sampleInvalidLoans
+  , edgeBooks
+  , edgeUsers
+  , edgeLoans
   ) where
 
 import Model
@@ -49,3 +52,27 @@ sampleInvalidLoans =
     ++ [ Loan 99 999 1 10 25 Nothing
        , Loan 100 101 888 12 27 Nothing
        ]
+
+edgeBooks :: [Book]
+edgeBooks =
+  [ Book 201 "Livro Raro" "Autor A" "Raridades" 1
+  , Book 202 "Livro Comum" "Autor B" "Geral" 5
+  , Book 203 "Livro Sem Exemplares" "Autor C" "Geral" 0
+  ]
+
+edgeUsers :: [User]
+edgeUsers =
+  [ User 10 "Limite Estudante" StudentUser
+  , User 11 "Docente Sem Emprestimos" TeacherUser
+  , User 12 "Externo No Limite do Prazo" ExternalUser
+  , User 13 "Devolve No Mesmo Dia" StudentUser
+  ]
+
+edgeLoans :: [Loan]
+edgeLoans =
+  [ Loan 20 201 10 25 40 Nothing
+  , Loan 21 202 10 25 40 Nothing
+  , Loan 22 202 10 26 41 Nothing
+  , Loan 23 202 12 23 30 Nothing
+  , Loan 24 202 13 30 45 (Just 30)
+  ]
