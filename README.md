@@ -2,13 +2,11 @@
 
 Trabalho prático da unidade curricular de Programação Funcional em Haskell (UTAD 2026/2027).
 
-Esta entrega corresponde à Fase 1 (Modelação e núcleo funcional). O projeto modela o catálogo de livros de uma biblioteca, os seus utentes e o registo de empréstimos, aplicando tipos algébricos, records, pattern matching, guards e recursão explícita.
+Esta entrega corresponde à Fase 2 (Lógica funcional e transformação de dados). O projeto modela o catálogo de livros de uma biblioteca, os seus utentes e o registo de empréstimos. A Fase 1 definiu os tipos e as regras puras com recursão explícita; a Fase 2 acrescenta operações de requisição e devolução com tratamento explícito de erros (`Either`/`Maybe`), estatísticas com pipelines de funções de ordem superior e a separação entre lógica pura e formatação/IO.
 
 ## Problema e objetivos
 
-Uma biblioteca precisa de controlar os exemplares disponíveis de cada obra, os limites de requisição por perfil de leitor (estudante, docente ou utilizador externo), os prazos de devolução e as coimas por atraso.
-
-Na Fase 1, o foco está na definição dos tipos de domínio e nas funções puras que calculam estados de empréstimo, disponibilidade de exemplares, elegibilidade para novas requisições e coimas acumuladas.
+Uma biblioteca precisa de controlar os exemplares disponíveis de cada obra, os limites de requisição por perfil de leitor (estudante, docente ou utilizador externo), os prazos de devolução e as coimas por atraso, e de produzir estatísticas de utilização.
 
 ## Estrutura do projeto
 
@@ -19,6 +17,9 @@ Sistema_Gestao_Biblioteca_Haskell/
 ├── src/
 │   ├── Model.hs
 │   ├── Domain.hs
+│   ├── Operations.hs
+│   ├── Stats.hs
+│   ├── Report.hs
 │   └── SampleData.hs
 ├── test/
 │   └── TestMain.hs
@@ -29,11 +30,30 @@ Sistema_Gestao_Biblioteca_Haskell/
 └── README.md
 ```
 
-No módulo `src/Model.hs` estão os sinónimos de tipo (`BookId`, `UserId`, `LoanId`, `Days`, `Category`), os tipos soma (`UserType`, `LoanStatus`) e os registos (`User`, `Book`, `Loan`, `LoanSummary`).
+| Módulo | Responsabilidade | Tipo de código |
+| --- | --- | --- |
+| `Model` | Sinónimos de tipo, tipos soma (`UserType`, `LoanStatus`, `LoanError`) e registos (`User`, `Book`, `Loan`, `LoanSummary`) | Puro |
+| `Domain` | Regras por perfil, atrasos, coimas, pesquisa e contagens recursivas (Fase 1) | Puro |
+| `Operations` | Requisição, devolução e validação de referências com `Either LoanError` | Puro |
+| `Stats` | Estatísticas e rankings com `map`, `filter`, `foldr`, `sortBy` e composição | Puro |
+| `Report` | Funções que transformam dados em texto (`String`) | Puro |
+| `SampleData` | Dados de demonstração e dados de casos limite | Puro |
+| `app/Main.hs` | Único módulo com `IO`: imprime a demonstração | IO |
 
-O módulo `src/Domain.hs` reúne as regras de negócio puras: limites e taxas por perfil, cálculo de dias de atraso e estado de empréstimo, pesquisa e filtragem recursiva, contagem com acumulador de exemplares emprestados e de coimas, validação de elegibilidade para requisição e verificação de referências entre entidades.
+## Tratamento de erros
 
-O módulo `src/SampleData.hs` contém os dados de teste usados na demonstração (`app/Main.hs`) e nos testes automáticos (`test/TestMain.hs`).
+- `findBook` e `findUser` devolvem `Maybe`.
+- `checkBorrow`, `borrowBook` e `returnBook` devolvem `Either LoanError`, onde `LoanError` enumera todos os motivos de falha: `BookNotFound`, `UserNotFound`, `NoCopiesAvailable`, `LoanLimitReached`, `UserHasOverdueLoans`, `LoanNotFound`, `LoanAlreadyReturned` e `InvalidReturnDay`. Os erros são verificados por esta ordem (utente, livro, exemplares, limite, atrasos), usando a `do`-notation do `Either`.
+- `validateAllLoans` acumula todos os erros de referência em `Left [LoanError]`.
+- `averageLoanDuration` devolve `Nothing` quando não há empréstimos devolvidos.
+- `borrowBook` e `returnBook` não alteram a lista original: devolvem uma nova lista de empréstimos.
+
+## Funcionalidades da Fase 2
+
+- Requisitar (`borrowBook`): cria o empréstimo com o prazo do perfil do utente.
+- Devolver (`returnBook`): regista o dia de devolução com `map`.
+- Estatísticas (`Stats`): empréstimos por categoria e por tipo de utente, coimas por tipo de utente, total de coimas, livros mais requisitados (`topBooks`), utentes com mais coimas (`topFinedUsers`), utentes com atrasos e duração média dos empréstimos devolvidos.
+- Relatórios em texto (`Report`) separados da impressão em `Main`.
 
 ## Compilar e executar com GHC
 
@@ -72,26 +92,35 @@ Ou com Cabal:
 cabal test
 ```
 
+Os testes cobrem casos normais, casos limite e situações de erro: livro esgotado, livro com zero exemplares, limite de empréstimos do perfil, empréstimo no último dia do prazo, devolução no próprio dia, empréstimo inexistente ou já devolvido, devolução antes do início, listas vazias e referências inválidas. Há também um teste que confirma que `checkBorrow` é coerente com `canUserBorrow` para todos os pares utente/livro.
+
 ## Explorar no GHCi
 
-Para testar as funções puras diretamente no interpretador durante a apresentação em aula:
-
 ```bash
-ghci -isrc src/Domain.hs src/SampleData.hs
+ghci -isrc src/Operations.hs src/Stats.hs src/SampleData.hs
 ```
 
 Exemplos de expressões no GHCi:
 
 ```haskell
-findBook 101 sampleBooks
-allCategories sampleBooks
-availableCopies (head sampleBooks) sampleLoans
-loanStatus referenceDay (sampleLoans !! 1)
-totalFinesForUser referenceDay (head sampleUsers) sampleLoans
-validateLoanReferences sampleBooks sampleUsers sampleInvalidLoans
+borrowBook referenceDay 1 101 sampleBooks sampleUsers sampleLoans
+borrowBook referenceDay 3 101 sampleBooks sampleUsers sampleLoans
+returnBook referenceDay 2 sampleLoans
+returnBook referenceDay 3 sampleLoans
+topBooks 3 sampleBooks sampleLoans
+topFinedUsers 3 referenceDay sampleUsers sampleLoans
+loansByCategory sampleBooks sampleLoans
+averageLoanDuration sampleLoans
+validateAllLoans sampleBooks sampleUsers sampleInvalidLoans
 ```
 
-## Regras do domínio implementadas na Fase 1
+## Dados de teste
+
+- `sampleBooks`, `sampleUsers`, `sampleLoans`: cenário normal (dia de referência 30).
+- `sampleInvalidLoans`: empréstimos com referências para livro e utente inexistentes.
+- `edgeBooks`, `edgeUsers`, `edgeLoans`: casos limite (utente no limite de empréstimos, último exemplar emprestado, livro com zero exemplares, prazo que termina no dia de referência, devolução no próprio dia do empréstimo, utente sem empréstimos).
+
+## Regras do domínio
 
 Cada perfil de leitor tem limites e prazos distintos:
 - Estudantes (`StudentUser`): até 3 empréstimos ativos em simultâneo, prazo de 15 dias e coima diária de 0.50 EUR.
@@ -101,3 +130,9 @@ Cada perfil de leitor tem limites e prazos distintos:
 Um empréstimo sem dia de devolução (`Nothing`) encontra-se ativo (`ActiveOnTime` ou `ActiveOverdue`). Quando tem dia de devolução (`Just d`), passa a concluído (`ReturnedOnTime` ou `ReturnedLate`).
 
 Um leitor pode requisitar um livro quando existem exemplares disponíveis, o seu número de empréstimos ativos é inferior ao limite do seu perfil e não tem empréstimos ativos fora de prazo.
+
+## Evolução entre fases
+
+- Fase 1: modelo de domínio, regras puras e recursão explícita (`Model`, `Domain`, `SampleData`).
+- Fase 2: `Operations`, `Stats` e `Report`, tipo `LoanError`, dados de casos limite, testes de erro e separação entre lógica pura e IO.
+- Fase 3 (prevista): leitura e escrita de ficheiros CSV, parsing seguro, menu interativo e exportação de relatórios.
