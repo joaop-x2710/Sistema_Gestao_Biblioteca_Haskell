@@ -10,6 +10,7 @@ module Model
   , Loan(..)
   , LoanStatus(..)
   , LoanSummary(..)
+  , LoanError(..)
   ) where
 
 type BookId   = Int
@@ -22,7 +23,7 @@ data UserType
   = StudentUser
   | TeacherUser
   | ExternalUser
-  deriving (Eq, Ord, Show)
+  deriving (Eq, Ord, Show, Enum, Bounded)
 
 data User = User
   { userId   :: UserId
@@ -61,3 +62,14 @@ data LoanSummary = LoanSummary
   , summaryStatus    :: LoanStatus
   , summaryFine      :: Double
   } deriving (Eq, Show)
+
+data LoanError
+  = BookNotFound BookId
+  | UserNotFound UserId
+  | NoCopiesAvailable BookId
+  | LoanLimitReached UserId Int
+  | UserHasOverdueLoans UserId
+  | LoanNotFound LoanId
+  | LoanAlreadyReturned LoanId
+  | InvalidReturnDay LoanId Days
+  deriving (Eq, Show)
