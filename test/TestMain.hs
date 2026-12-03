@@ -6,6 +6,7 @@ import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Model
 import Operations
 import SampleData
+import Stats
 import System.IO (hSetEncoding, stderr, stdout)
 
 main :: IO ()
@@ -21,6 +22,8 @@ main = do
   testBorrowBook
   testReturnBook
   testValidateLoans
+  testStats
+  testEdgeCases
   putStrLn "Todos os testes passaram."
 
 configureEncoding :: IO ()
@@ -132,6 +135,46 @@ testValidateLoans = do
     (Left [BookNotFound 999, UserNotFound 888])
     (validateAllLoans sampleBooks sampleUsers sampleInvalidLoans)
 
+testStats :: IO ()
+testStats = do
+  assertEqual "empréstimos por categoria"
+    [("Programação", 2), ("Algoritmos", 2), ("Engenharia de Software", 1)]
+    (loansByCategory sampleBooks sampleLoans)
+  assertEqual "empréstimos por tipo de utente"
+    [(StudentUser, 2), (TeacherUser, 2), (ExternalUser, 1)]
+    (loansByUserType sampleUsers sampleLoans)
+  assertEqual "coimas por tipo de utente"
+    [(StudentUser, 2.0), (TeacherUser, 0.0), (ExternalUser, 5.0)]
+    (finesByUserType referenceDay sampleUsers sampleLoans)
+  assertEqual "total de coimas" 7.0 (totalFines referenceDay sampleUsers sampleLoans)
+  assertEqual "top 2 livros (desempate por identificador)"
+    [(103, 2), (101, 1)]
+    (map (\(b, n) -> (bookId b, n)) (topBooks 2 sampleBooks sampleLoans))
+  assertEqual "top 0 livros" [] (map (bookId . fst) (topBooks 0 sampleBooks sampleLoans))
+  assertEqual "utentes com mais coimas (ignora quem não tem coimas)"
+    [(3, 5.0), (1, 2.0)]
+    (map (\(u, v) -> (userId u, v)) (topFinedUsers 5 referenceDay sampleUsers sampleLoans))
+  assertEqual "utentes com atrasos"
+    ["Carla Mendes", "Ana Silva"]
+    (map userName (usersWithOverdue referenceDay sampleUsers sampleLoans))
+  assertEqual "duração média dos empréstimos devolvidos" (Just 17.5) (averageLoanDuration sampleLoans)
+  assertEqual "duração média sem devoluções" Nothing (averageLoanDuration (filter isLoanActive sampleLoans))
+  assertEqual "duração média de lista vazia" Nothing (averageLoanDuration [])
+  assertEqual "estatísticas sem dados" [] (loansByCategory [] [])
+
+testEdgeCases :: IO ()
+testEdgeCases = do
+  let check uid bid = fmap (const ()) (checkBorrow referenceDay uid bid edgeBooks edgeUsers edgeLoans)
+  assertEqual "limite de empréstimos do estudante" (Left (LoanLimitReached 10 3)) (check 10 202)
+  assertEqual "último exemplar emprestado" (Left (NoCopiesAvailable 201)) (check 11 201)
+  assertEqual "livro com 0 exemplares" (Left (NoCopiesAvailable 203)) (check 11 203)
+  assertEqual "docente sem empréstimos pode requisitar" (Right ()) (check 11 202)
+  assertEqual "externo com prazo a vencer hoje pode requisitar" (Right ()) (check 12 202)
+  assertEqual "estado no último dia do prazo" ActiveOnTime (loanStatus referenceDay (edgeLoans !! 3))
+  assertEqual "atraso no último dia do prazo" 0 (delayDays referenceDay (edgeLoans !! 3))
+  assertEqual "devolução no próprio dia" ReturnedOnTime (loanStatus referenceDay (edgeLoans !! 4))
+  assertEqual "devolver no dia de início é válido" True (isRight (returnBook 25 20 edgeLoans))
+  assertEqual "utente sem coimas" (Just 0.0) (fmap (\u -> totalFinesForUser referenceDay u edgeLoans) (findUser 10 edgeUsers))
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
