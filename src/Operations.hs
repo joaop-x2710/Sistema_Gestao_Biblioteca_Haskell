@@ -8,7 +8,6 @@ module Operations
   ) where
 
 import Control.Monad (unless, when)
-import Data.List (find)
 import Data.Maybe (isNothing)
 import Domain
 import Model
@@ -38,7 +37,7 @@ borrowBook today uid bid books users loans =
 
 returnBook :: Days -> LoanId -> [Loan] -> Either LoanError [Loan]
 returnBook today lid loans =
-  case find ((== lid) . loanId) loans of
+  case findBy ((== lid) . loanId) loans of
     Nothing -> Left (LoanNotFound lid)
     Just loan
       | not (isLoanActive loan)    -> Left (LoanAlreadyReturned lid)

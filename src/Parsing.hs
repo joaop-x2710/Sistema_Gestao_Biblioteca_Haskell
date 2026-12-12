@@ -1,5 +1,6 @@
 module Parsing
   ( ParseError(..)
+  , splitOn
   , splitFields
   , parseUserType
   , parseBook
@@ -23,9 +24,13 @@ data ParseError = ParseError
 
 -- Divide uma linha CSV pelo separador ';' e remove espaços e '\r' das pontas
 splitFields :: String -> [String]
-splitFields = map trim . go
+splitFields = splitOn ';'
+
+-- Divide pelo separador dado e remove espaços das pontas de cada campo
+splitOn :: Char -> String -> [String]
+splitOn sep = map trim . go
   where
-    go s = case break (== ';') s of
+    go s = case break (== sep) s of
       (field, [])       -> [field]
       (field, _ : rest) -> field : go rest
     trim = dropWhileEnd isSpace . dropWhile isSpace

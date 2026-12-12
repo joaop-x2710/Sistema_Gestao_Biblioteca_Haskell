@@ -7,6 +7,7 @@ module Domain
   , loanStatus
   , isLoanOverdue
   , calculateLoanFine
+  , findBy
   , findBook
   , findUser
   , booksByCategory
@@ -22,7 +23,6 @@ module Domain
   , totalFinesForUser
   , buildLoanSummary
   , buildAllSummaries
-  , validateLoanReferences
   ) where
 
 import Model
@@ -87,17 +87,17 @@ calculateLoanFine currentDay uType loan =
 
 -- Pesquisa e filtragem recursiva sobre listas
 
+findBy :: (a -> Bool) -> [a] -> Maybe a
+findBy _ [] = Nothing
+findBy p (x:xs)
+  | p x       = Just x
+  | otherwise = findBy p xs
+
 findBook :: BookId -> [Book] -> Maybe Book
-findBook _ [] = Nothing
-findBook targetId (b:bs)
-  | bookId b == targetId = Just b
-  | otherwise            = findBook targetId bs
+findBook targetId = findBy ((== targetId) . bookId)
 
 findUser :: UserId -> [User] -> Maybe User
-findUser _ [] = Nothing
-findUser targetId (u:us)
-  | userId u == targetId = Just u
-  | otherwise            = findUser targetId us
+findUser targetId = findBy ((== targetId) . userId)
 
 booksByCategory :: Category -> [Book] -> [Book]
 booksByCategory _ [] = []
@@ -191,7 +191,7 @@ totalFinesForUser currentDay user loans = aux (loansForUser (userId user) loans)
     aux [] acc = acc
     aux (l:ls) acc = aux ls (acc + calculateLoanFine currentDay uType l)
 
--- Construção de resumos e validação de referências
+-- Construção de resumos
 
 buildLoanSummary :: Days -> [Book] -> [User] -> Loan -> Maybe LoanSummary
 buildLoanSummary currentDay books users loan =
@@ -212,18 +212,3 @@ buildAllSummaries currentDay books users (l:ls) =
   case buildLoanSummary currentDay books users l of
     Just summary -> summary : buildAllSummaries currentDay books users ls
     Nothing      -> buildAllSummaries currentDay books users ls
-
-validateLoanReferences :: [Book] -> [User] -> [Loan] -> [String]
-validateLoanReferences _ _ [] = []
-validateLoanReferences books users (l:ls) =
-  bookErrors ++ userErrors ++ validateLoanReferences books users ls
-  where
-    lid = show (loanId l)
-    bookErrors =
-      case findBook (loanBookId l) books of
-        Just _  -> []
-        Nothing -> ["Empréstimo " ++ lid ++ " refere livro inexistente: " ++ show (loanBookId l)]
-    userErrors =
-      case findUser (loanUserId l) users of
-        Just _  -> []
-        Nothing -> ["Empréstimo " ++ lid ++ " refere utente inexistente: " ++ show (loanUserId l)]

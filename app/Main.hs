@@ -1,5 +1,6 @@
 module Main where
 
+import Control.Exception (IOException, try)
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
@@ -39,9 +40,18 @@ loop dir st = do
         Left err -> putStrLn ("Erro: " ++ err) >> loop dir st
         Right cmd -> do
           let (st', out) = runCommand cmd st
-          mapM_ putStrLn out
+          case cmd of
+            ShowReport (Just path) -> exportReport path out
+            _                      -> mapM_ putStrLn out
           saveIfChanged dir st st'
           if cmd == Quit then return () else loop dir st'
+
+exportReport :: FilePath -> [String] -> IO ()
+exportReport path out = do
+  result <- try (writeFile path (unlines out))
+  putStrLn $ case result of
+    Left err -> "Erro ao exportar: " ++ show (err :: IOException)
+    Right () -> "Relatório gravado em " ++ path
 
 saveIfChanged :: FilePath -> AppState -> AppState -> IO ()
 saveIfChanged dir old new

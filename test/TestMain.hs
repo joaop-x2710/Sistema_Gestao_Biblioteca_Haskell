@@ -89,10 +89,12 @@ testReferenceValidation :: IO ()
 testReferenceValidation = do
   assertEqual "dados válidos sem erros de referência"
     []
-    (validateLoanReferences sampleBooks sampleUsers sampleLoans)
+    (validateLoans sampleBooks sampleUsers sampleLoans)
   assertEqual "deteção de 2 referências inválidas"
     2
-    (length (validateLoanReferences sampleBooks sampleUsers sampleInvalidLoans))
+    (length (validateLoans sampleBooks sampleUsers sampleInvalidLoans))
+  assertEqual "findBy devolve o primeiro que satisfaz" (Just 3) (findBy (> 2) [1, 3, 5 :: Int])
+  assertEqual "findBy sem resultado" Nothing (findBy (> 9) [1, 3, 5 :: Int])
 
 testCheckBorrow :: IO ()
 testCheckBorrow = do
@@ -255,6 +257,10 @@ testApp = do
   assertEqual "novo utente recebe id seguinte" 5 (userId (last (libUsers (stLibrary (run (AddUser "Rui" TeacherUser))))))
   assertEqual "pesquisa sem resultados" ["Nenhum livro encontrado."] (out (Search "xyz"))
   assertEqual "pesquisa ignora maiúsculas" 2 (length (out (Search "HASKELL")))
+  assertEqual "relatório no ecrã" (Right (ShowReport Nothing)) (parseCommand "relatorio")
+  assertEqual "relatório para ficheiro" (Right (ShowReport (Just "rel.txt"))) (parseCommand "relatorio rel.txt")
+  assertEqual "relatório tem as quatro secções" 4 (length (filter (\l -> take 3 l == "== ") (reportLines st)))
+  assertEqual "relatório não altera o estado" st (run (ShowReport Nothing))
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual

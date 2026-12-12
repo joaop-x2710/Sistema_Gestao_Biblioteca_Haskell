@@ -5,6 +5,7 @@ module App
   , parseCommand
   , runCommand
   , helpText
+  , reportLines
   ) where
 
 import Data.Char (isSpace, toLower)
@@ -13,7 +14,7 @@ import Text.Read (readMaybe)
 import Domain
 import Model
 import Operations
-import Parsing (parseBook, parseUser)
+import Parsing (parseBook, parseUser, splitOn)
 import Report
 import Stats
 import Storage (Library(..))
@@ -36,6 +37,7 @@ data Command
   | AddUser String UserType
   | SetDay Days
   | ShowStats
+  | ShowReport (Maybe FilePath)
   | Quit
   deriving (Eq, Show)
 
@@ -58,6 +60,7 @@ helpText =
   , "  novo-utente <nome>|<estudante|docente|externo>"
   , "  dia <n>                                  muda o dia atual"
   , "  estatisticas                             estatísticas de utilização"
+  , "  relatorio [ficheiro]                     relatório completo no ecrã ou num ficheiro"
   , "  ajuda                                    mostra esta ajuda"
   , "  sair                                     termina o programa"
   ]
@@ -73,6 +76,8 @@ parseCommand input =
     ["emprestimos"]        -> Right ListLoans
     ["estatisticas"]       -> Right ShowStats
     ["sair"]               -> Right Quit
+    ["relatorio"]          -> Right (ShowReport Nothing)
+    ["relatorio", path]    -> Right (ShowReport (Just path))
     ("pesquisar" : ws@(_ : _)) -> Right (Search (unwords ws))
     ["requisitar", u, b]   -> Borrow <$> number "utente" u <*> number "livro" b
     ["devolver", l]        -> Return <$> number "empréstimo" l
@@ -88,13 +93,6 @@ number name raw =
   case readMaybe raw of
     Just n | n >= 0 -> Right n
     _               -> Left (name ++ " tem de ser um número: '" ++ raw ++ "'")
-
-splitOn :: Char -> String -> [String]
-splitOn sep s = case break (== sep) s of
-  (field, [])       -> [trim field]
-  (field, _ : rest) -> trim field : splitOn sep rest
-  where
-    trim = reverse . dropWhile isSpace . reverse . dropWhile isSpace
 
 -- O ';' é o separador do CSV, por isso não pode aparecer em texto gravado
 noSeparator :: [String] -> Either String ()
@@ -144,6 +142,7 @@ runCommand cmd st@(AppState lib today) =
       let u = User (nextId (map userId users)) name t
       in (st { stLibrary = lib { libUsers = users ++ [u] } }, ["Utente criado: " ++ formatUserLine today loans u])
     ShowStats -> (st, statsLines today lib)
+    ShowReport _ -> (st, reportLines st)
   where
     books = libBooks lib
     users = libUsers lib
@@ -155,6 +154,17 @@ runCommand cmd st@(AppState lib today) =
     orEmpty msg [] = [msg]
     orEmpty _ ls   = ls
     nextId = (+ 1) . foldr max 0
+
+-- Relatório completo do estado atual, usado no ecrã e na exportação
+reportLines :: AppState -> [String]
+reportLines st@(AppState lib today) =
+  ["Relatório da biblioteca (dia " ++ show today ++ ")"]
+    ++ section "Livros" ListBooks
+    ++ section "Utentes" ListUsers
+    ++ section "Empréstimos" ListLoans
+    ++ ["", "== Estatísticas"] ++ statsLines today lib
+  where
+    section title cmd = ["", "== " ++ title] ++ snd (runCommand cmd st)
 
 statsLines :: Days -> Library -> [String]
 statsLines today (Library books users loans) =
