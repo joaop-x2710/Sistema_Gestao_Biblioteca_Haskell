@@ -5,6 +5,7 @@ import Domain
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Model
 import Operations
+import Parsing
 import SampleData
 import Stats
 import System.IO (hSetEncoding, stderr, stdout)
@@ -24,6 +25,7 @@ main = do
   testValidateLoans
   testStats
   testEdgeCases
+  testParsing
   putStrLn "Todos os testes passaram."
 
 configureEncoding :: IO ()
@@ -175,6 +177,31 @@ testEdgeCases = do
   assertEqual "devolução no próprio dia" ReturnedOnTime (loanStatus referenceDay (edgeLoans !! 4))
   assertEqual "devolver no dia de início é válido" True (isRight (returnBook 25 20 edgeLoans))
   assertEqual "utente sem coimas" (Just 0.0) (fmap (\u -> totalFinesForUser referenceDay u edgeLoans) (findUser 10 edgeUsers))
+
+testParsing :: IO ()
+testParsing = do
+  assertEqual "campos com espaços e \\r final" ["1", "Livro", ""] (splitFields " 1 ; Livro ;\r")
+  assertEqual "livros válidos, cabeçalho e linha vazia ignorados"
+    (Right [Book 1 "Haskell" "Hutton" "Programação" 2])
+    (parseBooks "id;titulo;autor;categoria;exemplares\n\n1;Haskell;Hutton;Programação;2\n")
+  assertEqual "ficheiro só com cabeçalho" (Right []) (parseBooks "id;titulo;autor;categoria;exemplares")
+  assertEqual "ficheiro vazio" (Right []) (parseUsers "")
+  assertEqual "número inválido indica a linha"
+    (Left (ParseError 3 "exemplares inválido: 'dois'"))
+    (parseBooks "cab\n1;A;B;C;1\n2;A;B;C;dois")
+  assertEqual "exemplares negativos" (Left (ParseError 2 "exemplares não pode ser negativo")) (parseBooks "cab\n1;A;B;C;-1")
+  assertEqual "campos a menos" (Left (ParseError 2 "esperados 3 campos, encontrados 2")) (parseUsers "cab\n1;Ana")
+  assertEqual "tipo de utente desconhecido"
+    (Left (ParseError 2 "tipo de utente desconhecido: 'aluno'"))
+    (parseUsers "cab\n1;Ana;aluno")
+  assertEqual "utentes dos três tipos"
+    (Right [User 1 "Ana" StudentUser, User 2 "Bruno" TeacherUser, User 3 "Carla" ExternalUser])
+    (parseUsers "cab\n1;Ana;estudante\n2;Bruno;docente\n3;Carla;externo")
+  assertEqual "id repetido" (Left (ParseError 3 "id repetido: 1")) (parseUsers "cab\n1;Ana;estudante\n1;Rui;docente")
+  assertEqual "empréstimo ativo (devolução vazia)" (Right [Loan 1 101 1 20 35 Nothing]) (parseLoans "cab\n1;101;1;20;35;")
+  assertEqual "empréstimo devolvido" (Right [Loan 2 101 1 1 15 (Just 19)]) (parseLoans "cab\n2;101;1;1;15;19")
+  assertEqual "prazo anterior ao início" (Left (ParseError 2 "prazo anterior ao início")) (parseLoans "cab\n1;101;1;20;10;")
+  assertEqual "devolução anterior ao início" (Left (ParseError 2 "devolução anterior ao início")) (parseLoans "cab\n1;101;1;20;35;5")
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
