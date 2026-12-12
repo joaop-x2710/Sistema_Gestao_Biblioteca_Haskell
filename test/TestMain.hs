@@ -1,6 +1,7 @@
 module Main where
 
 import Data.Either (isLeft, isRight)
+import App
 import Domain
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Model
@@ -28,6 +29,7 @@ main = do
   testEdgeCases
   testParsing
   testStorage
+  testApp
   putStrLn "Todos os testes passaram."
 
 configureEncoding :: IO ()
@@ -226,6 +228,33 @@ testStorage = do
   assertEqual "ler o que foi gravado" (Right lib) loaded
   missing <- loadLibrary "pasta-que-nao-existe"
   assertEqual "pasta inexistente devolve Left" True (isLeft missing)
+
+testApp :: IO ()
+testApp = do
+  let st = AppState (Library sampleBooks sampleUsers sampleLoans) referenceDay
+      run cmd = fst (runCommand cmd st)
+      out cmd = snd (runCommand cmd st)
+      loansOf = libLoans . stLibrary
+  assertEqual "dia inicial = último dia registado" 20 (stToday (initialState (Library sampleBooks sampleUsers sampleLoans)))
+  assertEqual "comando simples" (Right ListBooks) (parseCommand "  livros ")
+  assertEqual "requisitar com números" (Right (Borrow 1 101)) (parseCommand "requisitar 1 101")
+  assertEqual "requisitar com texto" (Left "livro tem de ser um número: 'abc'") (parseCommand "requisitar 1 abc")
+  assertEqual "comando vazio" True (isLeft (parseCommand "   "))
+  assertEqual "comando desconhecido" (Left "comando inválido ou argumentos errados: voar") (parseCommand "voar")
+  assertEqual "pesquisa com espaços" (Right (Search "clean arch")) (parseCommand "pesquisar clean arch")
+  assertEqual "novo livro" (Right (AddBook "SICP" "Abelson" "Programação" 1)) (parseCommand "novo-livro SICP | Abelson | Programação | 1")
+  assertEqual "novo livro com ';'" (Left "o texto não pode conter ';'") (parseCommand "novo-livro A;B|C|D|1")
+  assertEqual "novo livro com exemplares negativos" (Left "exemplares não pode ser negativo") (parseCommand "novo-livro A|B|C|-1")
+  assertEqual "novo utente com tipo errado" True (isLeft (parseCommand "novo-utente Rui|aluno"))
+  assertEqual "requisição válida acrescenta empréstimo" (length sampleLoans + 1) (length (loansOf (run (Borrow 1 101))))
+  assertEqual "requisição inválida não altera o estado" st (run (Borrow 3 101))
+  assertEqual "requisição inválida mostra o erro" ["Erro: utente 3 tem empréstimos em atraso"] (out (Borrow 3 101))
+  assertEqual "devolução marca o dia atual" (Just referenceDay) (loanReturnDay (loansOf (run (Return 2)) !! 1))
+  assertEqual "dia não pode recuar" st (run (SetDay 10))
+  assertEqual "novo livro recebe id seguinte" 105 (bookId (last (libBooks (stLibrary (run (AddBook "T" "A" "C" 1))))))
+  assertEqual "novo utente recebe id seguinte" 5 (userId (last (libUsers (stLibrary (run (AddUser "Rui" TeacherUser))))))
+  assertEqual "pesquisa sem resultados" ["Nenhum livro encontrado."] (out (Search "xyz"))
+  assertEqual "pesquisa ignora maiúsculas" 2 (length (out (Search "HASKELL")))
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
