@@ -1,0 +1,5 @@
+id;titulo;autor;categoria;exemplares
+101;Learn You a Haskell for Great Good!;Miran Lipovaca;Programação;2
+102;Programming in Haskell;Graham Hutton;Programação;1
+103;Introduction to Algorithms;Cormen et al.;Algoritmos;3
+104;Clean Architecture;Robert C. Martin;Engenharia de Software;2

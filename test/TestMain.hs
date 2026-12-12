@@ -1,6 +1,6 @@
 module Main where
 
-import Data.Either (isRight)
+import Data.Either (isLeft, isRight)
 import Domain
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Model
@@ -8,6 +8,7 @@ import Operations
 import Parsing
 import SampleData
 import Stats
+import Storage
 import System.IO (hSetEncoding, stderr, stdout)
 
 main :: IO ()
@@ -26,6 +27,7 @@ main = do
   testStats
   testEdgeCases
   testParsing
+  testStorage
   putStrLn "Todos os testes passaram."
 
 configureEncoding :: IO ()
@@ -202,6 +204,28 @@ testParsing = do
   assertEqual "empréstimo devolvido" (Right [Loan 2 101 1 1 15 (Just 19)]) (parseLoans "cab\n2;101;1;1;15;19")
   assertEqual "prazo anterior ao início" (Left (ParseError 2 "prazo anterior ao início")) (parseLoans "cab\n1;101;1;20;10;")
   assertEqual "devolução anterior ao início" (Left (ParseError 2 "devolução anterior ao início")) (parseLoans "cab\n1;101;1;20;35;5")
+
+testStorage :: IO ()
+testStorage = do
+  let lib = Library sampleBooks sampleUsers sampleLoans
+  assertEqual "ida e volta pura (render e parse)"
+    (Right lib)
+    (parseLibrary (renderBooks sampleBooks) (renderUsers sampleUsers) (renderLoans sampleLoans))
+  assertEqual "ida e volta com casos limite"
+    (Right (Library edgeBooks edgeUsers edgeLoans))
+    (parseLibrary (renderBooks edgeBooks) (renderUsers edgeUsers) (renderLoans edgeLoans))
+  assertEqual "referências inválidas rejeitadas ao carregar"
+    (Left "emprestimos.csv: referências inválidas: livro 999 não existe; utente 888 não existe")
+    (parseLibrary (renderBooks sampleBooks) (renderUsers sampleUsers) (renderLoans sampleInvalidLoans))
+  assertEqual "erro de parsing indica ficheiro e linha"
+    (Left "utentes.csv, linha 2: tipo de utente desconhecido: 'aluno'")
+    (parseLibrary (renderBooks sampleBooks) "cab\n1;Ana;aluno" "")
+  saved <- saveLibrary "dist-newstyle/test-data" lib
+  assertEqual "gravar em pasta nova" (Right ()) saved
+  loaded <- loadLibrary "dist-newstyle/test-data"
+  assertEqual "ler o que foi gravado" (Right lib) loaded
+  missing <- loadLibrary "pasta-que-nao-existe"
+  assertEqual "pasta inexistente devolve Left" True (isLeft missing)
 
 assertEqual :: (Eq a, Show a) => String -> a -> a -> IO ()
 assertEqual label expected actual
